@@ -1,70 +1,113 @@
 import { useState, useMemo } from "react";
+import { useQuery, useMutation } from "@tanstack/react-query";
 import { CoachTable } from "@/components/CoachTable";
 import { CoachFormDialog } from "@/components/CoachFormDialog";
 import { DeleteConfirmDialog } from "@/components/DeleteConfirmDialog";
 import { SearchAndFilter } from "@/components/SearchAndFilter";
 import { ThemeToggle } from "@/components/ThemeToggle";
+import { Button } from "@/components/ui/button";
 import { Users } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
+import { queryClient, apiRequest } from "@/lib/queryClient";
 import type { Coach, InsertCoach } from "@shared/schema";
-
-// todo: remove mock functionality
-const initialMockCoaches: Coach[] = [
-  {
-    id: "1",
-    name: "Sarah Johnson",
-    email: "sarah.j@example.com",
-    category: "Fitness",
-    rating: 5,
-    status: "active",
-    createdAt: new Date("2024-01-15"),
-  },
-  {
-    id: "2",
-    name: "Michael Chen",
-    email: "m.chen@example.com",
-    category: "Yoga",
-    rating: 4,
-    status: "active",
-    createdAt: new Date("2024-02-10"),
-  },
-  {
-    id: "3",
-    name: "Priya Sharma",
-    email: "priya.s@example.com",
-    category: "Cricket",
-    rating: 5,
-    status: "inactive",
-    createdAt: new Date("2024-01-20"),
-  },
-  {
-    id: "4",
-    name: "James Wilson",
-    email: "james.w@example.com",
-    category: "Tennis",
-    rating: 4,
-    status: "active",
-    createdAt: new Date("2024-03-05"),
-  },
-  {
-    id: "5",
-    name: "Emma Davis",
-    email: "emma.d@example.com",
-    category: "Swimming",
-    rating: 5,
-    status: "active",
-    createdAt: new Date("2024-02-28"),
-  },
-];
 
 export default function Dashboard() {
   const { toast } = useToast();
-  const [coaches, setCoaches] = useState<Coach[]>(initialMockCoaches);
   const [searchQuery, setSearchQuery] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("All");
   const [isFormOpen, setIsFormOpen] = useState(false);
   const [isDeleteOpen, setIsDeleteOpen] = useState(false);
   const [selectedCoach, setSelectedCoach] = useState<Coach | null>(null);
+
+  const { data: coaches = [], isLoading, isError, error } = useQuery<Coach[]>({
+    queryKey: ["/api/coaches"],
+  });
+
+  const createMutation = useMutation({
+    mutationFn: async (data: InsertCoach) => {
+      return await apiRequest("POST", "/api/coaches", data);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/coaches"] });
+      setIsFormOpen(false);
+      toast({
+        title: "Success",
+        description: "Coach added successfully",
+      });
+    },
+    onError: (error: Error) => {
+      toast({
+        title: "Error",
+        description: error.message || "Failed to add coach",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const updateMutation = useMutation({
+    mutationFn: async ({ id, data }: { id: string; data: InsertCoach }) => {
+      return await apiRequest("PUT", `/api/coaches/${id}`, data);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/coaches"] });
+      setIsFormOpen(false);
+      setSelectedCoach(null);
+      toast({
+        title: "Success",
+        description: "Coach updated successfully",
+      });
+    },
+    onError: (error: Error) => {
+      toast({
+        title: "Error",
+        description: error.message || "Failed to update coach",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const deleteMutation = useMutation({
+    mutationFn: async (id: string) => {
+      return await apiRequest("DELETE", `/api/coaches/${id}`);
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/coaches"] });
+      setIsDeleteOpen(false);
+      setSelectedCoach(null);
+      toast({
+        title: "Success",
+        description: "Coach deleted successfully",
+      });
+    },
+    onError: (error: Error) => {
+      toast({
+        title: "Error",
+        description: error.message || "Failed to delete coach",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const statusMutation = useMutation({
+    mutationFn: async ({ id, coach }: { id: string; coach: Coach }) => {
+      const { id: _id, createdAt, ...updateData } = coach;
+      return await apiRequest("PUT", `/api/coaches/${id}`, updateData);
+    },
+    onSuccess: (_data, variables) => {
+      queryClient.invalidateQueries({ queryKey: ["/api/coaches"] });
+      toast({
+        title: "Status Updated",
+        description: `Coach status changed to ${variables.coach.status}`,
+      });
+    },
+    onError: (error: Error) => {
+      toast({
+        title: "Error",
+        description: error.message || "Failed to update status",
+        variant: "destructive",
+      });
+    },
+  });
 
   const filteredCoaches = useMemo(() => {
     return coaches.filter((coach) => {
@@ -78,56 +121,26 @@ export default function Dashboard() {
   }, [coaches, searchQuery, categoryFilter]);
 
   const handleAddCoach = (data: InsertCoach) => {
-    // todo: remove mock functionality
-    const newCoach: Coach = {
-      ...data,
-      id: String(Date.now()),
-      createdAt: new Date(),
-    };
-    setCoaches([...coaches, newCoach]);
-    setIsFormOpen(false);
-    toast({
-      title: "Success",
-      description: "Coach added successfully",
-    });
+    createMutation.mutate(data);
   };
 
   const handleEditCoach = (data: InsertCoach) => {
-    // todo: remove mock functionality
     if (!selectedCoach) return;
-    setCoaches(
-      coaches.map((coach) =>
-        coach.id === selectedCoach.id ? { ...coach, ...data } : coach
-      )
-    );
-    setIsFormOpen(false);
-    setSelectedCoach(null);
-    toast({
-      title: "Success",
-      description: "Coach updated successfully",
-    });
+    updateMutation.mutate({ id: selectedCoach.id, data });
   };
 
   const handleDeleteCoach = () => {
-    // todo: remove mock functionality
     if (!selectedCoach) return;
-    setCoaches(coaches.filter((coach) => coach.id !== selectedCoach.id));
-    setIsDeleteOpen(false);
-    setSelectedCoach(null);
-    toast({
-      title: "Success",
-      description: "Coach deleted successfully",
-    });
+    deleteMutation.mutate(selectedCoach.id);
   };
 
   const handleToggleStatus = (id: string, status: "active" | "inactive") => {
-    // todo: remove mock functionality
-    setCoaches(
-      coaches.map((coach) => (coach.id === id ? { ...coach, status } : coach))
-    );
-    toast({
-      title: "Status Updated",
-      description: `Coach status changed to ${status}`,
+    const coach = coaches.find((c) => c.id === id);
+    if (!coach) return;
+    
+    statusMutation.mutate({
+      id,
+      coach: { ...coach, status },
     });
   };
 
@@ -145,6 +158,39 @@ export default function Dashboard() {
     setSelectedCoach(null);
     setIsFormOpen(true);
   };
+
+  if (isLoading) {
+    return (
+      <div className="min-h-screen bg-background flex items-center justify-center">
+        <div className="text-center">
+          <div className="w-16 h-16 border-4 border-primary border-t-transparent rounded-full animate-spin mx-auto mb-4"></div>
+          <p className="text-muted-foreground">Loading coaches...</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (isError) {
+    return (
+      <div className="min-h-screen bg-background flex items-center justify-center">
+        <div className="text-center max-w-md">
+          <div className="w-16 h-16 bg-destructive/10 rounded-full flex items-center justify-center mx-auto mb-4">
+            <Users className="w-8 h-8 text-destructive" />
+          </div>
+          <h2 className="text-xl font-semibold mb-2">Failed to Load Coaches</h2>
+          <p className="text-muted-foreground mb-4">
+            {error?.message || "An error occurred while fetching the coaches data."}
+          </p>
+          <Button
+            onClick={() => window.location.reload()}
+            data-testid="button-retry"
+          >
+            Retry
+          </Button>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-background">
@@ -191,6 +237,7 @@ export default function Dashboard() {
         onOpenChange={setIsFormOpen}
         onSubmit={selectedCoach ? handleEditCoach : handleAddCoach}
         coach={selectedCoach}
+        isLoading={createMutation.isPending || updateMutation.isPending}
       />
 
       <DeleteConfirmDialog
@@ -198,6 +245,7 @@ export default function Dashboard() {
         onOpenChange={setIsDeleteOpen}
         onConfirm={handleDeleteCoach}
         coach={selectedCoach}
+        isLoading={deleteMutation.isPending}
       />
     </div>
   );

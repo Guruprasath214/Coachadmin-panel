@@ -28,7 +28,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Star } from "lucide-react";
-import { useState } from "react";
+import { useState, useEffect } from "react";
 
 interface CoachFormDialogProps {
   open: boolean;
@@ -52,22 +52,41 @@ export function CoachFormDialog({
   const form = useForm<InsertCoach>({
     resolver: zodResolver(insertCoachSchema),
     defaultValues: {
-      name: coach?.name || "",
-      email: coach?.email || "",
-      category: coach?.category || "",
-      rating: coach?.rating || 5,
-      status: (coach?.status as "active" | "inactive") || "active",
+      name: "",
+      email: "",
+      category: "",
+      rating: 5,
+      status: "active",
     },
   });
 
+  useEffect(() => {
+    if (open && coach) {
+      form.reset({
+        name: coach.name,
+        email: coach.email,
+        category: coach.category,
+        rating: coach.rating,
+        status: coach.status as "active" | "inactive",
+      });
+      setSelectedRating(coach.rating);
+    } else if (open && !coach) {
+      form.reset({
+        name: "",
+        email: "",
+        category: "",
+        rating: 5,
+        status: "active",
+      });
+      setSelectedRating(5);
+    }
+  }, [open, coach, form]);
+
   const handleSubmit = (data: InsertCoach) => {
     onSubmit(data);
-    form.reset();
   };
 
   const handleClose = () => {
-    form.reset();
-    setSelectedRating(5);
     onOpenChange(false);
   };
 
